@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Candle Close Timer</title>
+<style>
+  :root{
+    --bg:#0a0e17; --panel:#121826; --panel2:#1a2234; --line:#232c40;
+    --txt:#e6ecf5; --muted:#8a97ad; --accent:#4f8cff; --good:#27d39f;
+    --warn:#ffb020; --urgent:#ff4d6d; --shadow:0 8px 30px rgba(0,0,0,.45);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:radial-gradient(1200px 600px at 70% -10%, #16203a 0%, var(--bg) 55%);
+    color:var(--txt); font-family:"Segoe UI",Roboto,system-ui,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased; overflow-x:hidden;
+  }
+  /* ---------- top bar ---------- */
+  header{
+    display:flex; align-items:center; gap:14px; padding:16px 22px;
+    border-bottom:1px solid var(--line); position:sticky; top:0; z-index:30;
+    background:rgba(10,14,23,.82); backdrop-filter:blur(10px);
+  }
+  header .brand{font-weight:700; font-size:18px; letter-spacing:.3px; display:flex; align-items:center; gap:10px}
+  header .brand .dot{width:10px;height:10px;border-radius:50%;background:var(--good);box-shadow:0 0 12px var(--good)}
+  header .clock{margin-left:auto; font-variant-numeric:tabular-nums; color:var(--muted); font-size:14px}
+  .gear{
+    background:var(--panel2); border:1px solid var(--line); color:var(--txt);
+    width:40px;height:40px;border-radius:11px; cursor:pointer; font-size:18px;
+    display:flex;align-items:center;justify-content:center; transition:.15s;
+  }
+  .gear:hover{background:#222c44; transform:rotate(35deg)}
+
+  /* ---------- quick timeframe bar ---------- */
+  .tf-bar{display:flex; flex-wrap:wrap; gap:8px; padding:14px 22px 4px}
+  .tf-chip{
+    border:1px solid var(--line); background:var(--panel); color:var(--muted);
+    padding:8px 14px; border-radius:10px; cursor:pointer; font-weight:600;
+    font-size:13px; transition:.15s; user-select:none; position:relative;
+  }
+  .tf-chip:hover{border-color:var(--accent); color:var(--txt)}
+  .tf-chip.active{background:var(--accent); color:#fff; border-color:var(--accent); box-shadow:0 0 0 3px rgba(79,140,255,.18)}
+  .tf-chip.focused{outline:2px solid var(--good); outline-offset:2px}
+  .tf-hint{color:var(--muted); font-size:11px; padding:4px 22px 0; opacity:.8}
+
+  /* ---------- layout ---------- */
+  main{display:grid; grid-template-columns:1fr 320px; gap:20px; padding:18px 22px 40px; max-width:1280px; margin:0 auto}
+  @media(max-width:880px){main{grid-template-columns:1fr}}
+
+  /* ---------- hero ---------- */
+  .hero{
+    background:linear-gradient(160deg,var(--panel2),var(--panel)); border:1px solid var(--line);
+    border-radius:18px; padding:24px; display:flex; align-items:center; gap:26px; box-shadow:var(--shadow);
+  }
+  .hero .label{color:var(--muted); font-size:13px; text-transform:uppercase; letter-spacing:1.5px}
+  .hero .tf{font-size:26px; font-weight:700; margin-top:2px}
+  .hero .big{font-size:54px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1; margin-top:10px}
+  .hero .closeat{color:var(--muted); font-size:12px; margin-top:8px}
+
+  .grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:14px; margin-top:18px}
+  .card{
+    background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px;
+    display:flex; flex-direction:column; align-items:center; cursor:pointer; transition:.15s; position:relative; overflow:hidden;
+  }
+  .card:hover{border-color:var(--accent); transform:translateY(-2px)}
+  .card.focused{border-color:var(--good); box-shadow:0 0 0 2px rgba(39,211,159,.25)}
+  .card .glow{position:absolute; inset:-40% 30% auto; height:80px; filter:blur(40px); opacity:.35; pointer-events:none}
+  .card .ctf{font-weight:700; font-size:15px; z-index:1}
+  .card .ctime{font-size:26px; font-weight:800; font-variant-numeric:tabular-nums; margin:8px 0 2px; z-index:1}
+  .card.urgent .ctime{color:var(--urgent)}
+  .card.warn .ctime{color:var(--warn)}
+  .ring{transform:rotate(-90deg)}
+  .ring circle{fill:none; stroke-width:6}
+  .ring .bg{stroke:var(--line)}
+  .ring .fg{stroke:var(--accent); stroke-linecap:round; transition:stroke-dashoffset .25s linear}
+
+  .empty{grid-column:1/-1; text-align:center; color:var(--muted); padding:50px 20px; border:1px dashed var(--line); border-radius:14px}
+
+  /* ---------- sidebar ---------- */
+  .side{display:flex; flex-direction:column; gap:16px}
+  .box{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px}
+  .box h3{margin:0 0 12px; font-size:13px; text-transform:uppercase; letter-spacing:1px; color:var(--muted)}
+  .nc-row{display:flex; align-items:center; gap:10px; margin-bottom:10px}
+  .nc-row .nm{width:42px; font-weight:700; font-size:13px}
+  .nc-row .bar{flex:1; height:7px; background:var(--line); border-radius:6px; overflow:hidden}
+  .nc-row .bar i{display:block; height:100%; background:linear-gradient(90deg,var(--accent),var(--good))}
+  .nc-row .t{width:64px; text-align:right; font-variant-numeric:tabular-nums; font-size:13px; color:var(--muted)}
+
+  /* sessions */
+  .sess{position:relative; height:96px; margin-top:4px}
+  .sess .track{position:relative; height:100%}
+  .sess .lane{position:absolute; height:18px; border-radius:5px; font-size:10px; color:#0a0e17; font-weight:700; display:flex; align-items:center; padding-left:6px; overflow:hidden; white-space:nowrap}
+  .sess .now{position:absolute; top:0; bottom:18px; width:2px; background:var(--urgent); box-shadow:0 0 8px var(--urgent)}
+  .sess .axis{display:flex; justify-content:space-between; color:var(--muted); font-size:9px; margin-top:2px}
+
+  .log-row{display:flex; align-items:center; gap:8px; font-size:12px; padding:5px 0; border-bottom:1px solid var(--line)}
+  .log-row:last-child{border:none}
+  .log-row .lt{margin-left:auto; color:var(--muted); font-variant-numeric:tabular-nums}
+  .log-empty{color:var(--muted); font-size:12px}
+
+  /* ---------- settings drawer ---------- */
+  .scrim{position:fixed; inset:0; background:rgba(0,0,0,.5); opacity:0; pointer-events:none; transition:.2s; z-index:40}
+  .scrim.open{opacity:1; pointer-events:auto}
+  .drawer{
+    position:fixed; top:0; right:0; height:100%; width:360px; max-width:90vw; background:var(--panel2);
+    border-left:1px solid var(--line); box-shadow:var(--shadow); transform:translateX(100%); transition:.25s; z-index:50;
+    display:flex; flex-direction:column;
+  }
+  .drawer.open{transform:translateX(0)}
+  .drawer .dhead{display:flex; align-items:center; padding:18px; border-bottom:1px solid var(--line)}
+  .drawer .dhead h2{margin:0; font-size:17px}
+  .drawer .dbody{padding:18px; overflow-y:auto; flex:1}
+  .drawer .done{margin-left:auto; background:var(--accent); color:#fff; border:none; padding:9px 18px; border-radius:9px; cursor:pointer; font-weight:600}
+  .sect{margin-bottom:22px}
+  .sect h4{margin:0 0 10px; font-size:12px; text-transform:uppercase; letter-spacing:1px; color:var(--muted)}
+  .row{display:flex; align-items:center; gap:10px; padding:7px 0}
+  .row label{flex:1; font-size:14px}
+  .tf-opts{display:flex; flex-wrap:wrap; gap:7px}
+  .tf-opt{display:flex; align-items:center; gap:6px; background:var(--panel); border:1px solid var(--line); padding:7px 10px; border-radius:9px; cursor:pointer; font-size:13px}
+  .tf-opt input{accent-color:var(--accent)}
+  .preview{background:none; border:1px solid var(--line); color:var(--txt); border-radius:7px; cursor:pointer; padding:2px 7px}
+  .miniBtns{display:flex; gap:8px; margin-bottom:10px}
+  .miniBtns button{flex:1; background:var(--panel); border:1px solid var(--line); color:var(--txt); padding:7px; border-radius:8px; cursor:pointer; font-size:12px}
+  .miniBtns button:hover{border-color:var(--accent)}
+  input[type=range]{width:100%; accent-color:var(--accent)}
+  select,input[type=number]{background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px; font-size:13px}
+  /* toggle */
+  .sw{position:relative; width:42px; height:24px}
+  .sw input{opacity:0; width:0; height:0}
+  .sw span{position:absolute; inset:0; background:var(--line); border-radius:24px; cursor:pointer; transition:.2s}
+  .sw span:before{content:""; position:absolute; width:18px; height:18px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.2s}
+  .sw input:checked + span{background:var(--accent)}
+  .sw input:checked + span:before{transform:translateX(18px)}
+
+  /* toasts */
+  .toasts{position:fixed; top:74px; right:18px; z-index:60; display:flex; flex-direction:column; gap:10px}
+  .toast{
+    background:var(--panel2); border:1px solid var(--line); border-left:4px solid var(--accent);
+    border-radius:11px; padding:12px 16px; min-width:220px; box-shadow:var(--shadow);
+    animation:slideIn .3s ease; backdrop-filter:blur(8px);
+  }
+  .toast b{font-size:15px}
+  .toast div{color:var(--muted); font-size:12px; margin-top:2px}
+  @keyframes slideIn{from{transform:translateX(120%);opacity:0}to{transform:translateX(0);opacity:1}}
+  .toast.out{animation:slideOut .3s ease forwards}
+  @keyframes slideOut{to{transform:translateX(120%);opacity:0}}
+
+  /* screen flash */
+  #flash{position:fixed; inset:0; background:var(--accent); opacity:0; pointer-events:none; z-index:55}
+  #flash.go{animation:flash .6s ease}
+  @keyframes flash{0%{opacity:0}20%{opacity:.45}100%{opacity:0}}
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="dot"></span>Candle Close Timer</div>
+    <div class="clock" id="utcClock">--:--:-- UTC</div>
+    <button class="gear" id="gearBtn" title="Settings">⚙</button>
+  </header>
+
+  <div class="tf-bar" id="tfBar"></div>
+  <div class="tf-hint">Click a timeframe to toggle it · click an active one to focus it · alerts fire per timeframe</div>
+
+  <main>
+    <section>
+      <div class="hero" id="hero">
+        <div id="heroRing"></div>
+        <div>
+          <div class="label">Next close · focused</div>
+          <div class="tf" id="heroTf">—</div>
+          <div class="big" id="heroTime">--:--</div>
+          <div class="closeat" id="heroAt"></div>
+        </div>
+      </div>
+      <div class="grid" id="grid"></div>
+    </section>
+
+    <aside class="side">
+      <div class="box">
+        <h3>Upcoming Closes</h3>
+        <div id="nextCloses"><div class="log-empty">No timeframes active.</div></div>
+      </div>
+      <div class="box">
+        <h3>Sessions (your local time)</h3>
+        <div class="sess"><div class="track" id="sessTrack"></div><div class="axis" id="sessAxis"></div></div>
+      </div>
+      <div class="box">
+        <h3>Alert History</h3>
+        <div id="log"><div class="log-empty">No alerts yet.</div></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- settings -->
+  <div class="scrim" id="scrim"></div>
+  <div class="drawer" id="drawer">
+    <div class="dhead">
+      <h2>Settings</h2>
+      <button class="done" id="doneBtn">← Done</button>
+    </div>
+    <div class="dbody">
+      <div class="sect">
+        <h4>Timeframes</h4>
+        <div class="miniBtns"><button id="selAll">Select all</button><button id="clrAll">Clear all</button></div>
+        <div class="tf-opts" id="tfOpts"></div>
+      </div>
+      <div class="sect">
+        <h4>Daily candle close</h4>
+        <div class="row">
+          <label>Close hour (UTC)</label>
+          <input type="number" id="dailyHour" min="0" max="23" style="width:70px">
+        </div>
+        <div class="tf-hint" style="padding:0">Most FX brokers close the daily at 21:00 or 22:00 UTC (5pm New York).</div>
+      </div>
+      <div class="sect">
+        <h4>Alerts</h4>
+        <div class="row"><label>Sound on close</label><div class="sw"><input type="checkbox" id="soundOn"><span></span></div></div>
+        <div class="row"><label>Countdown ticks (last 5s)</label><div class="sw"><input type="checkbox" id="ticksOn"><span></span></div></div>
+        <div class="row"><label>Toast notifications</label><div class="sw"><input type="checkbox" id="toastOn"><span></span></div></div>
+        <div class="row"><label>Screen flash</label><div class="sw"><input type="checkbox" id="flashOn"><span></span></div></div>
+        <div class="row"><label>Tab title countdown</label><div class="sw"><input type="checkbox" id="titleOn"><span></span></div></div>
+        <div class="row"><label>Volume</label></div>
+        <input type="range" id="volume" min="0" max="100">
+      </div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts"></div>
+  <div id="flash"></div>
+
+<script>
+/* ===================== timeframe definitions ===================== */
+// period in minutes; daily handled specially. Each gets a distinct tone (Hz).
+const TFS = [
+  {id:"1M",  min:1,    tone:523, color:"#4f8cff"},
+  {id:"2M",  min:2,    tone:587, color:"#5cc8ff"},
+  {id:"5M",  min:5,    tone:659, color:"#27d39f"},
+  {id:"15M", min:15,   tone:784, color:"#a0e030"},
+  {id:"30M", min:30,   tone:880, color:"#ffb020"},
+  {id:"1H",  min:60,   tone:988, color:"#ff7a45"},
+  {id:"4H",  min:240,  tone:1175,color:"#ff4d6d"},
+  {id:"1D",  min:1440, tone:1319,color:"#c77dff", daily:true},
+];
+const byId = id => TFS.find(t=>t.id===id);
+
+/* ===================== state (persisted) ===================== */
+const DEFAULTS = {
+  active:["5M","15M","1H","4H"], focus:"15M", dailyHour:21,
+  soundOn:true, ticksOn:true, toastOn:true, flashOn:true, titleOn:true, volume:60
+};
+let S = load();
+function load(){
+  try{ return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem("cct")||"{}")); }
+  catch(e){ return {...DEFAULTS}; }
+}
+function save(){ localStorage.setItem("cct", JSON.stringify(S)); }
+
+/* ===================== audio (WebAudio, no files) ===================== */
+let actx=null;
+function ac(){ if(!actx) actx = new (window.AudioContext||window.webkitAudioContext)(); return actx; }
+function beep(freq, dur=0.18, type="sine", vol=null){
+  if(!S.soundOn && vol===null) return;
+  const ctx=ac(); const g=ctx.createGain(); const o=ctx.createOscillator();
+  const v=(vol!==null?vol:S.volume)/100;
+  o.type=type; o.frequency.value=freq; o.connect(g); g.connect(ctx.destination);
+  const t=ctx.currentTime; g.gain.setValueAtTime(0,t);
+  g.gain.linearRampToValueAtTime(v*0.6,t+0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.start(t); o.stop(t+dur+0.02);
+}
+function chime(freq){ // close alert: two-note
+  beep(freq,0.22,"sine"); setTimeout(()=>beep(freq*1.5,0.28,"sine"),140);
+}
+function tick(urgent){ beep(urgent?1500:900, 0.05, "square"); }
+
+/* ===================== candle close maths ===================== */
+function nextClose(tf, now){
+  if(tf.daily){
+    const d=new Date(now);
+    const close=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),S.dailyHour,0,0);
+    return close>now ? close : close + 86400000;
+  }
+  const p=tf.min*60000;
+  return Math.ceil(now/p)*p; // epoch is UTC-midnight aligned; all our periods divide a day
+}
+function fmt(ms){
+  if(ms<0) ms=0;
+  const s=Math.floor(ms/1000);
+  const h=Math.floor(s/3600), m=Math.floor(s%3600/60), sec=s%60;
+  const pad=n=>String(n).padStart(2,"0");
+  return h>0 ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
+}
+
+/* ===================== rendering ===================== */
+const el = id=>document.getElementById(id);
+const grid=el("grid"), tfBar=el("tfBar"), tfOpts=el("tfOpts");
+
+function ring(pct, size, color){
+  const r=(size-8)/2, c=2*Math.PI*r, off=c*(1-pct);
+  return `<svg class="ring" width="${size}" height="${size}">
+    <circle class="bg" cx="${size/2}" cy="${size/2}" r="${r}"></circle>
+    <circle class="fg" cx="${size/2}" cy="${size/2}" r="${r}" style="stroke:${color};stroke-dasharray:${c};stroke-dashoffset:${off}"></circle>
+  </svg>`;
+}
+
+function buildStatic(){
+  // quick bar
+  tfBar.innerHTML="";
+  TFS.forEach(tf=>{
+    const b=document.createElement("div"); b.className="tf-chip"; b.textContent=tf.id; b.dataset.id=tf.id;
+    b.onclick=()=>toggleOrFocus(tf.id);
+    tfBar.appendChild(b);
+  });
+  // settings checkboxes
+  tfOpts.innerHTML="";
+  TFS.forEach(tf=>{
+    const w=document.createElement("label"); w.className="tf-opt";
+    w.innerHTML=`<input type="checkbox" data-id="${tf.id}"> ${tf.id} <button class="preview" data-tone="${tf.tone}">▶</button>`;
+    w.querySelector("input").onchange=e=>{ setActive(tf.id, e.target.checked); };
+    w.querySelector(".preview").onclick=e=>{ e.preventDefault(); chime(tf.tone); };
+    tfOpts.appendChild(w);
+  });
+  // sessions (static lanes) — times are UTC, positioned on 24h local track
+  buildSessions();
+}
+
+function buildCards(){
+  grid.innerHTML="";
+  if(S.active.length===0){
+    grid.innerHTML=`<div class="empty">No timeframes selected.<br>Pick one from the bar above or in ⚙ Settings.</div>`;
+    return;
+  }
+  S.active.forEach(id=>{
+    const tf=byId(id);
+    const c=document.createElement("div"); c.className="card"; c.dataset.id=id;
+    c.innerHTML=`<div class="glow" style="background:${tf.color}"></div>
+      <div class="ctf">${tf.id}</div>
+      <div class="ctime" data-time>--:--</div>
+      <div data-ring style="margin-top:6px"></div>`;
+    c.onclick=()=>{ S.focus=id; save(); paintFocus(); };
+    grid.appendChild(c);
+  });
+}
+
+function syncChips(){
+  [...tfBar.children].forEach(ch=>{
+    const id=ch.dataset.id;
+    ch.classList.toggle("active", S.active.includes(id));
+    ch.classList.toggle("focused", S.focus===id);
+  });
+  tfOpts.querySelectorAll("input").forEach(i=> i.checked = S.active.includes(i.dataset.id));
+}
+
+function paintFocus(){
+  syncChips();
+  [...grid.children].forEach(c=> c.classList && c.classList.toggle("focused", c.dataset.id===S.focus));
+}
+
+/* ===================== interaction ===================== */
+function toggleOrFocus(id){
+  if(S.active.includes(id)){
+    if(S.focus===id){ setActive(id,false); }    // clicking focused active -> remove
+    else { S.focus=id; save(); paintFocus(); }   // clicking active -> focus
+  } else {
+    setActive(id,true); S.focus=id; save();
+  }
+}
+function setActive(id, on){
+  const has=S.active.includes(id);
+  if(on && !has) S.active.push(id);
+  if(!on && has) S.active=S.active.filter(x=>x!==id);
+  // keep TFS order
+  S.active.sort((a,b)=>TFS.findIndex(t=>t.id===a)-TFS.findIndex(t=>t.id===b));
+  if(!S.active.includes(S.focus)) S.focus=S.active[0]||null;
+  save(); buildCards(); paintFocus();
+}
+
+/* ===================== toasts / flash / log ===================== */
+const toasts=el("toasts");
+function toast(tf){
+  if(!S.toastOn) return;
+  const t=document.createElement("div"); t.className="toast"; t.style.borderLeftColor=tf.color;
+  t.innerHTML=`<b>${tf.id} candle closed</b><div>${new Date().toLocaleTimeString()}</div>`;
+  toasts.appendChild(t);
+  setTimeout(()=>{ t.classList.add("out"); setTimeout(()=>t.remove(),300); },4000);
+}
+function flash(color){
+  if(!S.flashOn) return;
+  const f=el("flash"); f.style.background=color; f.classList.remove("go"); void f.offsetWidth; f.classList.add("go");
+}
+const logBox=el("log"); let logItems=[];
+function logAlert(tf){
+  logItems.unshift({id:tf.id,color:tf.color,t:new Date().toLocaleTimeString()});
+  logItems=logItems.slice(0,50);
+  logBox.innerHTML = logItems.map(i=>
+    `<div class="log-row"><span style="color:${i.color}">●</span><b>${i.id}</b> closed<span class="lt">${i.t}</span></div>`
+  ).join("");
+}
+
+function fireClose(tf){
+  if(S.soundOn) chime(tf.tone);
+  toast(tf); flash(tf.color); logAlert(tf);
+}
+
+/* ===================== sessions ===================== */
+// session windows in UTC hours [start,end]
+const SESSIONS=[
+  {nm:"Sydney", s:21,e:6,  c:"#5cc8ff"},
+  {nm:"Tokyo",  s:0, e:9,  c:"#27d39f"},
+  {nm:"London", s:7, e:16, c:"#ffb020"},
+  {nm:"New York",s:12,e:21, c:"#ff7a45"},
+];
+function buildSessions(){
+  const track=el("sessTrack"); track.innerHTML="";
+  // local-day 24h track. Convert each UTC window to local fractional hours.
+  const offMin = -new Date().getTimezoneOffset(); // local = UTC + off
+  const toLocal = h => ((h + offMin/60) % 24 + 24) % 24;
+  let lane=0;
+  SESSIONS.forEach((ses,i)=>{
+    let s=toLocal(ses.s), e=toLocal(ses.e);
+    const segs = s<e ? [[s,e]] : [[s,24],[0,e]]; // wrap midnight
+    segs.forEach(([a,b])=>{
+      const d=document.createElement("div"); d.className="lane";
+      d.style.left=(a/24*100)+"%"; d.style.width=((b-a)/24*100)+"%";
+      d.style.top=(i*20)+"px"; d.style.background=ses.c;
+      d.textContent=ses.nm; track.appendChild(d);
+    });
+  });
+  const now=document.createElement("div"); now.className="now"; now.id="sessNow"; track.appendChild(now);
+  const axis=el("sessAxis"); axis.innerHTML="";
+  [0,6,12,18,24].forEach(h=>{const sp=document.createElement("span"); sp.textContent=(h%24)+":00"; axis.appendChild(sp);});
+}
+
+/* ===================== main loop ===================== */
+let lastSec={};
+function tickLoop(){
+  const now=Date.now();
+  // utc clock
+  el("utcClock").textContent = new Date(now).toISOString().substr(11,8)+" UTC";
+  // session marker
+  const d=new Date(now); const localFrac=(d.getHours()+d.getMinutes()/60);
+  const mk=el("sessNow"); if(mk) mk.style.left=(localFrac/24*100)+"%";
+
+  // each active timeframe
+  const nexts=[];
+  S.active.forEach(id=>{
+    const tf=byId(id); const close=nextClose(tf,now); const rem=close-now;
+    nexts.push({tf,close,rem});
+    const card=[...grid.children].find(c=>c.dataset.id===id); if(!card) return;
+    const timeEl=card.querySelector("[data-time]"); const ringEl=card.querySelector("[data-ring]");
+    timeEl.textContent=fmt(rem);
+    const total=tf.daily?86400000:tf.min*60000;
+    const pct=Math.max(0,Math.min(1,rem/total));
+    ringEl.innerHTML=ring(1-pct,52,tf.color);
+    card.classList.toggle("urgent", rem<10000);
+    card.classList.toggle("warn", rem>=10000 && rem<60000);
+
+    // per-second edge detection for ticks + close
+    const sec=Math.ceil(rem/1000);
+    if(lastSec[id]!==undefined && sec!==lastSec[id]){
+      if(sec<=0){ fireClose(tf); }
+      else if(S.ticksOn && sec<=5){ tick(sec<=3); }
+    }
+    lastSec[id]=sec;
+  });
+
+  // hero (focused)
+  const f=S.focus?byId(S.focus):null;
+  if(f){
+    const close=nextClose(f,now), rem=close-now, total=f.daily?86400000:f.min*60000;
+    el("heroTf").textContent=f.id;
+    el("heroTime").textContent=fmt(rem);
+    el("heroTime").style.color = rem<10000?"var(--urgent)":(rem<60000?"var(--warn)":"var(--txt)");
+    el("heroAt").textContent="Closes at "+new Date(close).toLocaleTimeString()+" ("+new Date(close).toISOString().substr(11,5)+" UTC)";
+    el("heroRing").innerHTML=ring(1-Math.max(0,Math.min(1,rem/total)),110,f.color);
+    // tab title
+    document.title = S.titleOn ? `${f.id} ${fmt(rem)} · CCT` : "Candle Close Timer";
+  } else {
+    el("heroTf").textContent="—"; el("heroTime").textContent="--:--"; el("heroAt").textContent="";
+    el("heroRing").innerHTML=ring(0,110,"#4f8cff"); document.title="Candle Close Timer";
+  }
+
+  // upcoming list
+  const nc=el("nextCloses");
+  if(nexts.length===0){ nc.innerHTML=`<div class="log-empty">No timeframes active.</div>`; }
+  else{
+    nexts.sort((a,b)=>a.rem-b.rem);
+    nc.innerHTML=nexts.map(n=>{
+      const total=n.tf.daily?86400000:n.tf.min*60000;
+      const pct=Math.max(0,Math.min(100,(1-n.rem/total)*100));
+      return `<div class="nc-row"><span class="nm" style="color:${n.tf.color}">${n.tf.id}</span>
+        <span class="bar"><i style="width:${pct}%"></i></span>
+        <span class="t">${fmt(n.rem)}</span></div>`;
+    }).join("");
+  }
+}
+
+/* ===================== settings wiring ===================== */
+function openDrawer(){ el("drawer").classList.add("open"); el("scrim").classList.add("open"); syncSettings(); ac(); }
+function closeDrawer(){ el("drawer").classList.remove("open"); el("scrim").classList.remove("open"); }
+el("gearBtn").onclick=openDrawer;
+el("doneBtn").onclick=closeDrawer;
+el("scrim").onclick=closeDrawer;
+el("selAll").onclick=()=>{ S.active=TFS.map(t=>t.id); S.focus=S.focus||S.active[0]; save(); buildCards(); paintFocus(); };
+el("clrAll").onclick=()=>{ S.active=[]; S.focus=null; save(); buildCards(); paintFocus(); };
+
+function bindToggle(id,key){ const e=el(id); e.checked=S[key]; e.onchange=()=>{ S[key]=e.checked; save(); }; }
+function syncSettings(){
+  ["soundOn","ticksOn","toastOn","flashOn","titleOn"].forEach(k=> el(k).checked=S[k]);
+  el("volume").value=S.volume; el("dailyHour").value=S.dailyHour; syncChips();
+}
+bindToggle("soundOn","soundOn"); bindToggle("ticksOn","ticksOn"); bindToggle("toastOn","toastOn");
+bindToggle("flashOn","flashOn"); bindToggle("titleOn","titleOn");
+el("volume").oninput=()=>{ S.volume=+el("volume").value; save(); };
+el("dailyHour").onchange=()=>{ let v=Math.max(0,Math.min(23,+el("dailyHour").value||0)); S.dailyHour=v; el("dailyHour").value=v; save(); };
+
+// resume audio on first interaction (browser autoplay policy)
+document.addEventListener("click", ()=>{ if(actx && actx.state==="suspended") actx.resume(); }, {once:false});
+// rebuild sessions if user changes timezone / on resize hour shift
+window.addEventListener("focus", buildSessions);
+
+/* ===================== boot ===================== */
+buildStatic(); buildCards(); syncSettings(); paintFocus();
+tickLoop(); setInterval(tickLoop, 250);
+</script>
+</body>
+</html>
